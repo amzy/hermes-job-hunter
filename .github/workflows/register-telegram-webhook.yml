@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Register webhook with Telegram
+      - name: Authenticate bot and register webhook
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
@@ -23,47 +23,89 @@ jobs:
             exit 1
           fi
           if [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then
-            echo "::error::Missing TELEGRAM_WEBHOOK_SECRET in GitHub Actions secrets. Add the same value configured in the Cloudflare Worker."
+            echo "::error::Missing TELEGRAM_WEBHOOK_SECRET in GitHub Actions secrets."
             exit 1
           fi
           python - <<'PY'
+          import hashlib
           import json
           import os
+          import urllib.error
           import urllib.request
 
-          payload = json.dumps({
+          token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+          base = "https://api.telegram.org/bot" + token
+
+          def telegram_post(method, payload=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              request = urllib.request.Request(
+                  base + "/" + method,
+                  data=data,
+                  headers={"Content-Type": "application/json"} if data is not None else {},
+                  method="POST" if data is not None else "GET",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=25) as response:
+                      body = response.read()
+              except urllib.error.HTTPError as error:
+                  body = error.read()
+                  try:
+                      detail = json.loads(body)
+                  except Exception:
+                      detail = body.decode("utf-8", errors="replace")[:1000]
+                  raise SystemExit(
+                      f"Telegram {method} failed with HTTP {error.code}: {detail}"
+                  )
+              try:
+                  result = json.loads(body)
+              except Exception:
+                  raise SystemExit(f"Telegram {method} returned non-JSON response: {body[:1000]!r}")
+              if not result.get("ok"):
+                  raise SystemExit(f"Telegram {method} rejected the request: {result}")
+              return result["result"]
+
+          # This fingerprint is a one-way diagnostic identifier, not the bot token.
+          fingerprint = hashlib.sha256(token.encode()).hexdigest()
+          print("GitHub Actions token SHA-256 fingerprint: " + fingerprint)
+
+          bot = telegram_post("getMe")
+          print("Telegram authentication successful.")
+          print("Authenticated bot username: @" + bot.get("username", "(unknown)"))
+
+          result = telegram_post("setWebhook", {
               "url": os.environ["TELEGRAM_WEBHOOK_URL"],
               "secret_token": os.environ["TELEGRAM_WEBHOOK_SECRET"],
               "allowed_updates": ["callback_query", "message"],
               "drop_pending_updates": False,
-          }).encode()
-          request = urllib.request.Request(
-              "https://api.telegram.org/bot" + os.environ["TELEGRAM_BOT_TOKEN"] + "/setWebhook",
-              data=payload,
-              headers={"Content-Type": "application/json"},
-              method="POST",
-          )
-          with urllib.request.urlopen(request, timeout=25) as response:
-              result = json.loads(response.read())
-          if not result.get("ok"):
-              raise SystemExit("Telegram rejected setWebhook: " + str(result))
-          print("Telegram webhook registered successfully.")
+          })
+          print("Telegram webhook registered successfully: " + str(result))
           print("Webhook URL: " + os.environ["TELEGRAM_WEBHOOK_URL"])
           PY
+
       - name: Verify webhook registration
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
+          set -euo pipefail
           python - <<'PY'
           import json
           import os
+          import urllib.error
           import urllib.request
 
+          token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
           request = urllib.request.Request(
-              "https://api.telegram.org/bot" + os.environ["TELEGRAM_BOT_TOKEN"] + "/getWebhookInfo"
+              "https://api.telegram.org/bot" + token + "/getWebhookInfo"
           )
-          with urllib.request.urlopen(request, timeout=25) as response:
-              result = json.loads(response.read())
+          try:
+              with urllib.request.urlopen(request, timeout=25) as response:
+                  result = json.loads(response.read())
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(
+                  f"Telegram getWebhookInfo failed with HTTP {error.code}: {body[:1000]}"
+              )
+
           if not result.get("ok"):
               raise SystemExit("Telegram getWebhookInfo failed: " + str(result))
           info = result["result"]
