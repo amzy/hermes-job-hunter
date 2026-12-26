@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+candidate.json
+preferences.json
+data/
+generated/
+resumes/
+*.pdf
+*.docx
+*.pem
+*.key
+.DS_Store
