@@ -16,7 +16,7 @@ class AIProviderError(RuntimeError):
 def load_ai_config(private_root: Path) -> dict[str, Any]:
     path = private_root / "config" / "ai_models.json"
     if not path.is_file():
-        raise AIProviderError("Missing private config/config/ai_models.json")
+        raise AIProviderError("Missing private config/ai_models.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("providers"), list):
         raise AIProviderError("AI model config must contain a providers array")
