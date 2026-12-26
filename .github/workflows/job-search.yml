@@ -1,0 +1,47 @@
+name: Hermes Job Hunter
+on:
+  schedule:
+    # 09:00 and 18:00 Asia/Kolkata (UTC+05:30)
+    - cron: "30 3,12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-job-hunter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout public automation
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check private repository token exists
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          if [ -z "$PRIVATE_REPO_TOKEN" ]; then
+            echo "::error::Add PRIVATE_REPO_TOKEN in repository Actions secrets."
+            exit 1
+          fi
+      - name: Clone private candidate data
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${PRIVATE_REPO_TOKEN}@github.com/amzy/hermes-job-hunter-private.git" "$RUNNER_TEMP/hermes-private"
+          git -C "$RUNNER_TEMP/hermes-private" remote set-url origin "https://github.com/amzy/hermes-job-hunter-private.git"
+      - name: Validate private configuration
+        run: python scripts/validate_private_config.py --private-root "$RUNNER_TEMP/hermes-private"
+      - name: Run safe dry-run pipeline
+        run: python -m job_hunter --private-root "$RUNNER_TEMP/hermes-private" --dry-run
+      - name: Remove private workspace
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/hermes-private"
