@@ -1,0 +1,77 @@
+name: Register Telegram Webhook
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Register webhook with Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          TELEGRAM_WEBHOOK_URL: https://hermes-telegram-approval.sarpanch-social-connect.workers.dev/telegram/webhook
+        run: |
+          set -euo pipefail
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::error::Missing TELEGRAM_BOT_TOKEN in GitHub Actions secrets."
+            exit 1
+          fi
+          if [ -z "$TELEGRAM_WEBHOOK_SECRET" ]; then
+            echo "::error::Missing TELEGRAM_WEBHOOK_SECRET in GitHub Actions secrets. Add the same value configured in the Cloudflare Worker."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          payload = json.dumps({
+              "url": os.environ["TELEGRAM_WEBHOOK_URL"],
+              "secret_token": os.environ["TELEGRAM_WEBHOOK_SECRET"],
+              "allowed_updates": ["callback_query", "message"],
+              "drop_pending_updates": False,
+          }).encode()
+          request = urllib.request.Request(
+              "https://api.telegram.org/bot" + os.environ["TELEGRAM_BOT_TOKEN"] + "/setWebhook",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=25) as response:
+              result = json.loads(response.read())
+          if not result.get("ok"):
+              raise SystemExit("Telegram rejected setWebhook: " + str(result))
+          print("Telegram webhook registered successfully.")
+          print("Webhook URL: " + os.environ["TELEGRAM_WEBHOOK_URL"])
+          PY
+      - name: Verify webhook registration
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          request = urllib.request.Request(
+              "https://api.telegram.org/bot" + os.environ["TELEGRAM_BOT_TOKEN"] + "/getWebhookInfo"
+          )
+          with urllib.request.urlopen(request, timeout=25) as response:
+              result = json.loads(response.read())
+          if not result.get("ok"):
+              raise SystemExit("Telegram getWebhookInfo failed: " + str(result))
+          info = result["result"]
+          expected = "https://hermes-telegram-approval.sarpanch-social-connect.workers.dev/telegram/webhook"
+          if info.get("url") != expected:
+              raise SystemExit("Webhook URL mismatch: " + str(info.get("url")))
+          print("Verified webhook URL: " + info["url"])
+          print("Pending updates: " + str(info.get("pending_update_count", 0)))
+          if info.get("last_error_message"):
+              print("Telegram last error: " + info["last_error_message"])
+          PY
