@@ -11,24 +11,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Create synthetic test job
+        run: |
+          cat > "$RUNNER_TEMP/test-job.json" <<'JSON'
+          {
+            "id": "TEST0001",
+            "title": "Telegram approval test — Senior iOS Engineer",
+            "company": "Hermes Test (synthetic)",
+            "location": "Remote — India",
+            "match_score": 92,
+            "matched_skills": ["Swift", "SwiftUI", "Combine", "Concurrency"],
+            "url": "https://github.com/amzy/hermes-job-hunter"
+          }
+          JSON
       - name: Send private bot test
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CALLBACK_SECRET: ${{ secrets.TELEGRAM_CALLBACK_SECRET }}
-        run: |
-          python - <<'PY'
-          import json, os, tempfile
-          job = {
-              "id": "TEST0001",
-              "title": "Telegram approval test — Senior iOS Engineer",
-              "company": "Hermes Test",
-              "location": "Remote — India",
-              "match_score": 92,
-              "matched_skills": ["Swift", "SwiftUI", "Combine", "Concurrency"],
-              "url": "https://github.com/amzy/hermes-job-hunter"
-          }
-          with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as f:
-              json.dump(job, f); f.flush()
-              os.system("python -m telegram_bot.send_job --job-json " + f.name)
-          PY
+        run: python -m telegram_bot.send_job --job-json "$RUNNER_TEMP/test-job.json"
