@@ -29,3 +29,12 @@ See [docs/telegram-setup.md](docs/telegram-setup.md). Never paste bot tokens or 
 - The approval workflow currently validates and records the event in its run log; it does not yet persist a private job ledger, generate a resume, or submit an application.
 - The scheduled job discovery engine and live company/Naukri/Indeed adapters are not yet implemented.
 - Approval is deliberately split into two stages: approve a job to prepare an application pack, then separately confirm any submission. Automatic submission remains disabled.
+
+
+## Configurable AI resume generation
+
+The private repository now contains `config/ai_models.json`. Gemini is the configured primary and Groq the fallback; OpenRouter, Mistral, SambaNova, NVIDIA and a custom OpenAI-compatible endpoint are available as disabled provider slots. Change model IDs, endpoints, priorities and enabled flags in that private file without changing Python code.
+
+Provider API keys belong in the public repository's Actions secrets (for example `GEMINI_API_KEY` and `GROQ_API_KEY`), never in JSON or commits. See [AI provider setup](docs/ai-providers.md).
+
+The provider adapter and private application-pack generator are implemented. Generation is deliberately blocked by the private config's `consent.allow_free_tier_processing=false` until you review and explicitly enable the provider data-use policy. The generator removes direct contact fields from the model prompt, writes outputs only under the private workspace, and marks every pack for human review. It does not submit applications. Scheduled discovery and Telegram approval are not yet wired to this generator.
