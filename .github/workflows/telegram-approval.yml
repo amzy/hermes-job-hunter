@@ -1,0 +1,45 @@
+name: Telegram Job Approval
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Opaque job identifier
+        required: true
+        type: string
+      decision:
+        description: User decision
+        required: true
+        type: choice
+        options: [approve, reject]
+      telegram_user_id:
+        description: Verified Telegram user ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  record-decision:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate approval event
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          DECISION: ${{ inputs.decision }}
+          TELEGRAM_USER_ID: ${{ inputs.telegram_user_id }}
+          EXPECTED_TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$JOB_ID" =~ ^[A-Za-z0-9]{1,16}$ ]]
+          [[ "$DECISION" == "approve" || "$DECISION" == "reject" ]]
+          test -n "$EXPECTED_TELEGRAM_USER_ID"
+          test "$TELEGRAM_USER_ID" = "$EXPECTED_TELEGRAM_USER_ID"
+      - name: Record decision in workflow audit
+        run: |
+          echo "Telegram decision accepted for opaque job ID: ${{ inputs.job_id }}"
+          echo "Decision: ${{ inputs.decision }}"
+          echo "This stage records the verified event only. Job-pack generation and final submission confirmation are separate stages."
