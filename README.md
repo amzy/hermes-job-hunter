@@ -15,3 +15,17 @@ The workflow reads the private repository using the PRIVATE_REPO_TOKEN Actions s
 
 ## Safety
 Every application requires explicit human approval. Automatic submission is disabled. Never expose secrets to fork workflows, print candidate data in logs, or use prohibited scraping. Live source adapters and AI resume generation are not yet enabled in this foundation.
+
+
+## Telegram approval bot (implementation foundation)
+
+Interactive Telegram approvals use a small Cloudflare Worker webhook. GitHub Actions scheduled jobs send Telegram messages; button callbacks are authenticated by a shared HMAC signature, restricted to one Telegram numeric user ID, and dispatched to a dedicated workflow. The Cloudflare Worker is necessary because scheduled GitHub Actions runners are not an always-on webhook server.
+
+### Required setup
+See [docs/telegram-setup.md](docs/telegram-setup.md). Never paste bot tokens or access tokens into chat, issues, commits, or workflow files.
+
+### Current implementation boundary
+- Telegram message sender, signed inline buttons, Cloudflare webhook receiver, and workflow-dispatch validation are implemented.
+- The approval workflow currently validates and records the event in its run log; it does not yet persist a private job ledger, generate a resume, or submit an application.
+- The scheduled job discovery engine and live company/Naukri/Indeed adapters are not yet implemented.
+- Approval is deliberately split into two stages: approve a job to prepare an application pack, then separately confirm any submission. Automatic submission remains disabled.
